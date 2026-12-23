@@ -1,0 +1,4 @@
+[submodule "upstream"]
+	path = upstream
+	url = https://github.com/amas127/injciv6.git
+	branch = feat/linux-cross-build-wine-ipc

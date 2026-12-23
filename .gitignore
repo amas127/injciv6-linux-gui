@@ -1,0 +1,11 @@
+build/
+bin/
+*.o
+*.dll
+*.exe
+injciv6-log.txt
+injciv6-config.json
+injciv6-state.bin
+.vscode/
+.idea/
+CMakeUserPresets.json

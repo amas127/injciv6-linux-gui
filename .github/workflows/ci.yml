@@ -1,0 +1,36 @@
+name: Linux Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Weekly drift check against upstream injciv6 headers & core build
+    - cron: "0 4 * * 1"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with upstream submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt6 & MinGW-w64 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build qt6-base-dev g++-mingw-w64-x86-64
+
+      - name: Build native Linux Qt6 GUI and cross-compile upstream core
+        run: make all
+
+      - name: Run unit tests
+        run: make test
+
+      - name: Offscreen GUI startup smoke test
+        run: |
+          QT_QPA_PLATFORM=offscreen timeout -s TERM 2 ./bin/injciv6-linux-gui || [ $? -eq 124 ]
+          LC_ALL=zh_CN.UTF-8 QT_QPA_PLATFORM=offscreen timeout -s TERM 2 ./bin/injciv6-linux-gui || [ $? -eq 124 ]
