@@ -62,8 +62,6 @@ make sync-upstream   # updates the upstream/ submodule to the tracked branch
 make all test        # rebuilds against updated headers & verifies IPC ABI compatibility
 ```
 
-> **Note:** Until the Linux cross-build & Wine IPC core PR is merged into `xaxys/injciv6`, the `upstream` submodule tracks `amas127/injciv6` (`feat/linux-cross-build-wine-ipc`). Once merged upstream, `.gitmodules` will be switched directly to `https://github.com/xaxys/injciv6.git` (`master`).
-
 ---
 
 ## Usage (Steam Proton / Proton-GE / Wine)

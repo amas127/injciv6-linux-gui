@@ -1,4 +1,4 @@
 [submodule "upstream"]
 	path = upstream
-	url = https://github.com/amas127/injciv6.git
-	branch = feat/linux-cross-build-wine-ipc
+	url = https://github.com/xaxys/injciv6.git
+	branch = master
