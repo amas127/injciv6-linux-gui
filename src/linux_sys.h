@@ -69,6 +69,7 @@ bool matchCiv6Cmdline(const QStringList &cmd, const QStringList &wantedExes, QSt
                       QString &matchedRawPathOut);
 void inspectProcMaps(uint32_t pid, const QString &exeNameLower, QString &exeLinuxPathOut, bool &dllLoadedOut,
                      bool &ws2LoadedOut, bool &hasWineImageOut);
+bool shouldInheritWineEnvVar(const QString &key);
 bool parseUfwStatusAllowPorts(const QString &statusOut);
 bool isInjectorBusinessFailure(const QString &combinedOut);
 

@@ -272,6 +272,17 @@ bool parseUfwStatusAllowPorts(const QString &statusOut) {
     return hasGame && hasLobby;
 }
 
+bool shouldInheritWineEnvVar(const QString &key) {
+    // Exclude per-process Wine loader/bootstrap variables that remain visible in
+    // /proc/<pid>/environ from initial execve() (e.g. WINESERVERSOCKET carries an
+    // inherited FD number that is invalid in a newly spawned process).
+    if (key == "WINESERVERSOCKET" || key == "WINEPRELOADRESERVE" || key == "WINELOADERNOEXEC") {
+        return false;
+    }
+    return key.startsWith("WINE") || key.startsWith("PROTON_") || key.startsWith("STEAM_COMPAT_") ||
+           key == "SteamAppId" || key == "SteamGameId";
+}
+
 bool isInjectorBusinessFailure(const QString &combinedOut) {
     return combinedOut.contains("Inject failed", Qt::CaseInsensitive) ||
            combinedOut.contains("Unload failed", Qt::CaseInsensitive) ||
@@ -455,12 +466,15 @@ bool runProtonInjector(const Civ6Process &proc, const QString &dllDirOverride, b
     if (protonDir.isEmpty()) protonDir = findAnyInstalledProton(proc.steamClientPath);
 
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    // Preserve all WINE*, PROTON_*, STEAM_COMPAT_*, SteamAppId/SteamGameId vars from the
-    // running Civ6 Proton-GE process (including NTSYNC/FSYNC/ESYNC) so wineserver matches.
+    // Defensively strip per-process Wine loader variables in case the GUI itself inherited any.
+    env.remove("WINESERVERSOCKET");
+    env.remove("WINEPRELOADRESERVE");
+    env.remove("WINELOADERNOEXEC");
+    // Preserve Wine/Proton/Steam config vars from the running Civ6 process
+    // (including NTSYNC/FSYNC/ESYNC) so wineserver matches, while skipping per-process vars.
     for (auto it = proc.wineEnv.begin(); it != proc.wineEnv.end(); ++it) {
         const QString &k = it.key();
-        if (k.startsWith("WINE") || k.startsWith("PROTON_") || k.startsWith("STEAM_COMPAT_") ||
-            k == "SteamAppId" || k == "SteamGameId") {
+        if (shouldInheritWineEnvVar(k)) {
             env.insert(k, it.value());
         }
     }

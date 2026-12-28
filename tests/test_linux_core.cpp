@@ -308,6 +308,31 @@ static void testInjectorBusinessFailure() {
     std::cout << "[PASS] testInjectorBusinessFailure\n";
 }
 
+static void testWineEnvFiltering() {
+    // Per-process Wine loader/bootstrap vars must NOT be copied from /proc/<pid>/environ
+    CHECK(!shouldInheritWineEnvVar("WINESERVERSOCKET"));
+    CHECK(!shouldInheritWineEnvVar("WINEPRELOADRESERVE"));
+    CHECK(!shouldInheritWineEnvVar("WINELOADERNOEXEC"));
+
+    // Config/sync/prefix vars MUST be preserved
+    CHECK(shouldInheritWineEnvVar("WINEPREFIX"));
+    CHECK(shouldInheritWineEnvVar("WINEDLLOVERRIDES"));
+    CHECK(shouldInheritWineEnvVar("WINEFSYNC"));
+    CHECK(shouldInheritWineEnvVar("WINEESYNC"));
+    CHECK(shouldInheritWineEnvVar("WINENTSYNC"));
+    CHECK(shouldInheritWineEnvVar("PROTON_NO_FSYNC"));
+    CHECK(shouldInheritWineEnvVar("STEAM_COMPAT_DATA_PATH"));
+    CHECK(shouldInheritWineEnvVar("STEAM_COMPAT_CLIENT_INSTALL_PATH"));
+    CHECK(shouldInheritWineEnvVar("SteamAppId"));
+    CHECK(shouldInheritWineEnvVar("SteamGameId"));
+
+    // Unrelated host vars should not be matched
+    CHECK(!shouldInheritWineEnvVar("PATH"));
+    CHECK(!shouldInheritWineEnvVar("HOME"));
+
+    std::cout << "[PASS] testWineEnvFiltering\n";
+}
+
 static void testNatIPv4() {
     CHECK(isNatOrPrivateIPv4(QHostAddress("100.64.0.1")));
     CHECK(isNatOrPrivateIPv4(QHostAddress("100.127.255.254")));
@@ -430,6 +455,7 @@ int main(int argc, char *argv[]) {
     testProcfsReads();
     testUfwParsing();
     testInjectorBusinessFailure();
+    testWineEnvFiltering();
     testNatIPv4();
     testProbeWireProtocol();
     testErrorLookup();
