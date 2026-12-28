@@ -94,6 +94,7 @@ struct DiagReport {
 };
 
 QVector<AdapterInfo> listLinuxAdapters();
+QMap<QString, uint32_t> readKernelIPv6Flags();
 QVector<LocalAddr> listLocalAddrs(const QString &preferredV6, bool ipv6Online);
 OnlineResult checkOnline(bool v6, int timeoutMs = 3000, const std::atomic<bool> *cancel = nullptr);
 DiagReport runNetworkDiagnosis(int timeoutMs = 3000, const std::atomic<bool> *cancel = nullptr);

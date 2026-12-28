@@ -9,7 +9,6 @@
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QStandardPaths>
-#include <QTextStream>
 
 namespace icv6_linux {
 
@@ -64,32 +63,6 @@ QString findSystemBinary(const char *name) {
         if (fi.exists() && fi.isFile() && fi.isExecutable()) return p;
     }
     return QString();
-}
-
-void inspectProcMaps(uint32_t pid, const QString &exeNameLower, QString &exeLinuxPathOut, bool &dllLoadedOut,
-                     bool &ws2LoadedOut, bool &hasWineImageOut) {
-    exeLinuxPathOut.clear();
-    dllLoadedOut = false;
-    ws2LoadedOut = false;
-    hasWineImageOut = false;
-    QFile f(QString("/proc/%1/maps").arg(pid));
-    if (!f.open(QIODevice::ReadOnly)) return;
-    QTextStream ts(&f);
-    while (!ts.atEnd()) {
-        QString line = ts.readLine();
-        int slash = line.indexOf('/');
-        if (slash < 0) continue;
-        QString path = line.mid(slash).trimmed();
-        if (path.endsWith(" (deleted)")) path.chop(10);
-        QString lo = QFileInfo(path).fileName().toLower();
-        if (lo == "hookdll64.dll") dllLoadedOut = true;
-        if (lo == "ws2_32.dll" || lo == "ws2_32.so") ws2LoadedOut = true;
-        if (lo == "ntdll.dll" || lo == "ntdll.so" || lo == "kernel32.dll" || lo == "wine64-preloader" ||
-            lo == "wine-preloader") {
-            hasWineImageOut = true;
-        }
-        if (exeLinuxPathOut.isEmpty() && lo == exeNameLower) exeLinuxPathOut = path;
-    }
 }
 
 QString findProtonFromToolPaths(const QString &toolPaths) {
@@ -183,9 +156,9 @@ bool runCmd(const QString &program, const QStringList &args, QString *stdoutOut 
 bool isUfwEnabledInConfig() {
     QFile f("/etc/ufw/ufw.conf");
     if (!f.open(QIODevice::ReadOnly)) return false;
-    QTextStream ts(&f);
-    while (!ts.atEnd()) {
-        QString line = ts.readLine().trimmed();
+    const QByteArray raw = f.readAll();
+    for (const QByteArray &rawLine : raw.split('\n')) {
+        QString line = QString::fromUtf8(rawLine).trimmed();
         if (line.isEmpty() || line.startsWith('#')) continue;
         if (line.compare("ENABLED=yes", Qt::CaseInsensitive) == 0) return true;
     }
@@ -193,6 +166,33 @@ bool isUfwEnabledInConfig() {
 }
 
 } // namespace
+
+void inspectProcMaps(uint32_t pid, const QString &exeNameLower, QString &exeLinuxPathOut, bool &dllLoadedOut,
+                     bool &ws2LoadedOut, bool &hasWineImageOut) {
+    exeLinuxPathOut.clear();
+    dllLoadedOut = false;
+    ws2LoadedOut = false;
+    hasWineImageOut = false;
+    QFile f(QString("/proc/%1/maps").arg(pid));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    // procfs files report st_size == 0, so QTextStream::atEnd() returns true immediately.
+    // Use readAll() to read until actual EOF.
+    const QByteArray raw = f.readAll();
+    for (const QByteArray &rawLine : raw.split('\n')) {
+        int slash = rawLine.indexOf('/');
+        if (slash < 0) continue;
+        QString path = QString::fromUtf8(rawLine.mid(slash)).trimmed();
+        if (path.endsWith(" (deleted)")) path.chop(10);
+        QString lo = QFileInfo(path).fileName().toLower();
+        if (lo == "hookdll64.dll") dllLoadedOut = true;
+        if (lo == "ws2_32.dll" || lo == "ws2_32.so") ws2LoadedOut = true;
+        if (lo == "ntdll.dll" || lo == "ntdll.so" || lo == "kernel32.dll" || lo == "wine64-preloader" ||
+            lo == "wine-preloader") {
+            hasWineImageOut = true;
+        }
+        if (exeLinuxPathOut.isEmpty() && lo == exeNameLower) exeLinuxPathOut = path;
+    }
+}
 
 QString Civ6Process::kindLabel() const {
     QString lo = exeName.toLower();

@@ -4,6 +4,8 @@
 #include "net_utils.h"
 
 #include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 
 #include <arpa/inet.h>
@@ -236,6 +238,33 @@ static void testMatchCiv6Cmdline() {
     std::cout << "[PASS] testMatchCiv6Cmdline\n";
 }
 
+static void testProcfsReads() {
+    // Regression test: procfs files report st_size == 0; QTextStream::atEnd() previously read 0 lines.
+    const QString selfExeName = QFileInfo(QCoreApplication::applicationFilePath()).fileName().toLower();
+    QString exePath;
+    bool dllLoaded = true;
+    bool ws2Loaded = true;
+    bool hasWine = true;
+    inspectProcMaps(static_cast<uint32_t>(::getpid()), selfExeName, exePath, dllLoaded, ws2Loaded, hasWine);
+    CHECK(!exePath.isEmpty());
+    CHECK(QFileInfo(exePath).fileName().toLower() == selfExeName);
+    CHECK(!dllLoaded && !ws2Loaded && !hasWine);
+
+    QFile ifInet6("/proc/net/if_inet6");
+    if (ifInet6.open(QIODevice::ReadOnly)) {
+        const QByteArray raw = ifInet6.readAll().trimmed();
+        if (!raw.isEmpty()) {
+            const auto flags = readKernelIPv6Flags();
+            CHECK(!flags.isEmpty());
+            if (raw.contains("00000000000000000000000000000001")) {
+                CHECK(flags.contains("::1"));
+            }
+        }
+    }
+
+    std::cout << "[PASS] testProcfsReads (self=" << exePath.toStdString() << ")\n";
+}
+
 static void testUfwParsing() {
     const QString allowed =
         "Status: active\n\n"
@@ -398,6 +427,7 @@ int main(int argc, char *argv[]) {
     testConfigRoundtrip();
     testStateFilePread();
     testMatchCiv6Cmdline();
+    testProcfsReads();
     testUfwParsing();
     testInjectorBusinessFailure();
     testNatIPv4();

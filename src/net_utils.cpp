@@ -6,7 +6,6 @@
 #include <QHostInfo>
 #include <QRegularExpression>
 #include <QSet>
-#include <QTextStream>
 
 #include <algorithm>
 #include <arpa/inet.h>
@@ -178,28 +177,6 @@ bool isIgnoredLinuxIface(const QString &name) {
         if (lo == ig || lo.startsWith(ig)) return true;
     }
     return false;
-}
-
-// Parse /proc/net/if_inet6 to read kernel IPv6 flags (IFA_F_TEMPORARY=0x01, IFA_F_DEPRECATED=0x20)
-QMap<QString, uint32_t> readKernelIPv6Flags() {
-    QMap<QString, uint32_t> map;
-    QFile f("/proc/net/if_inet6");
-    if (!f.open(QIODevice::ReadOnly)) return map;
-    QTextStream ts(&f);
-    while (!ts.atEnd()) {
-        QString line = ts.readLine().trimmed();
-        QStringList parts = line.split(QRegularExpression("\\s+"));
-        if (parts.size() < 6 || parts[0].size() != 32) continue;
-        QByteArray raw = QByteArray::fromHex(parts[0].toLatin1());
-        if (raw.size() != 16) continue;
-        Q_IPV6ADDR a6{};
-        std::memcpy(a6.c, raw.constData(), 16);
-        QHostAddress ha(a6);
-        bool ok = false;
-        uint32_t flags = parts[4].toUInt(&ok, 16);
-        if (ok) map.insert(ha.toString(), flags);
-    }
-    return map;
 }
 
 int startNonBlockingTcpConnect(const char *ip, uint16_t port, bool v6, bool &connectedImmediately) {
@@ -923,6 +900,32 @@ QVector<AdapterInfo> listLinuxAdapters() {
     QVector<AdapterInfo> out;
     for (auto it = byName.begin(); it != byName.end(); ++it) out.push_back(it.value());
     return out;
+}
+
+// Parse /proc/net/if_inet6 to read kernel IPv6 flags (IFA_F_TEMPORARY=0x01, IFA_F_DEPRECATED=0x20)
+QMap<QString, uint32_t> readKernelIPv6Flags() {
+    QMap<QString, uint32_t> map;
+    QFile f("/proc/net/if_inet6");
+    if (!f.open(QIODevice::ReadOnly)) return map;
+    // procfs files report st_size == 0, so QTextStream::atEnd() returns true immediately.
+    // Use readAll() to read until actual EOF.
+    static const QRegularExpression wsRe("\\s+");
+    const QByteArray raw = f.readAll();
+    for (const QByteArray &rawLine : raw.split('\n')) {
+        QString line = QString::fromLatin1(rawLine).trimmed();
+        if (line.isEmpty()) continue;
+        QStringList parts = line.split(wsRe, Qt::SkipEmptyParts);
+        if (parts.size() < 6 || parts[0].size() != 32) continue;
+        QByteArray bin = QByteArray::fromHex(parts[0].toLatin1());
+        if (bin.size() != 16) continue;
+        Q_IPV6ADDR a6{};
+        std::memcpy(a6.c, bin.constData(), 16);
+        QHostAddress ha(a6);
+        bool ok = false;
+        uint32_t flags = parts[4].toUInt(&ok, 16);
+        if (ok) map.insert(ha.toString(), flags);
+    }
+    return map;
 }
 
 QVector<LocalAddr> listLocalAddrs(const QString &preferredV6, bool ipv6Online) {
